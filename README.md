@@ -1,35 +1,19 @@
-# Nylas Python SDK (unofficial)
+# Nylas Python SDK
 
-Independent, function-based wrappers for the Nylas v3 REST API. The official Nylas Python SDK is not required or imported. The only runtime dependency is `requests`.
+An independent Python client generated from the published Nylas OpenAPI specification. No official Nylas Python SDK dependency and no hand-written endpoint wrappers.
 
-## Setup
+## Generate the client
 
-```sh
-python -m pip install -r requirements.txt
-```
-
-## Example
-
-```python
-import os
-from nylas_api import list_messages
-
-result = list_messages(
-    os.environ["NYLAS_API_KEY"],
-    os.environ["NYLAS_GRANT_ID"],
-    params={"limit": 10, "unread": True},
-)
-print(result)
-```
-
-Pass `region="eu"` for an EU application. Responses retain their API envelope and pagination cursor. HTTP errors raise `requests.HTTPError`; inspect `exc.response` for the original error. There are no automatic retries, including for send requests.
-
-Current coverage: list, get, send, update, and delete messages, with a generic `api_request` helper for other JSON endpoints. Multipart uploads and dedicated wrappers for other resources are not yet implemented.
-
-Keep API keys outside source code. See the [official REST API reference](https://developer.nylas.com/docs/reference/api/).
-
-## Tests
+Requires Python 3.11 or later. Run from the repository root:
 
 ```sh
-python -m unittest discover -s tests
+python -m pip install -r requirements-codegen.txt
+curl --fail --location https://developer.nylas.com/_spec-files/nylas-api.yaml --output nylas-api.yaml
+openapi-python-client generate --path nylas-api.yaml --config openapi-config.yaml --output-path generated --overwrite
 ```
+
+This generates a package under `generated/`, including the endpoint functions, models, `Client` and `AuthenticatedClient` classes. Inspect generation warnings and verify endpoint coverage before relying on the package. Commit the downloaded specification alongside the generated code to preserve the exact input used.
+
+The generation tool is [openapi-python-client](https://github.com/openapi-generators/openapi-python-client). The API source is [Nylas's published OpenAPI document](https://developer.nylas.com/_spec-files/nylas-api.yaml).
+
+The specification download and generated output have not yet been verified.
