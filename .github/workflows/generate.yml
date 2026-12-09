@@ -2,7 +2,7 @@ name: Generate SDK update
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'stage/sdk-*']
     paths:
       - '.github/workflows/generate.yml'
       - 'requirements-codegen.txt'
@@ -15,12 +15,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: sdk-generation
+  group: sdk-generation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   generate:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/stage/sdk-'))
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.compare.outputs.should_build }}
@@ -38,8 +38,13 @@ jobs:
       - name: Install tools
         run: python -m pip install -r requirements-codegen.txt build twine packaging
       - name: Record baseline and candidate version
+        if: github.ref == 'refs/heads/main'
         run: python scripts/release.py prepare
+      - name: Preserve candidate version on staging refresh
+        if: github.ref != 'refs/heads/main'
+        run: cp generated/SDK_VERSION candidate-version.txt
       - name: Download current official specification
+        if: github.ref == 'refs/heads/main'
         run: |
           curl --fail --show-error --silent --location \
             https://developer.nylas.com/openapi.yaml --output nylas-api.yaml
@@ -58,7 +63,13 @@ jobs:
           if-no-files-found: ignore
       - name: Compare endpoint functions
         id: compare
-        run: python scripts/release.py compare
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            python scripts/release.py compare
+          else
+            python scripts/release.py verify
+            echo 'should_build=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Archive candidate source before build
         if: steps.compare.outputs.should_build == 'true'
         run: tar --exclude='.git' --exclude='__pycache__' -czf candidate.tar.gz generated nylas-api.yaml
@@ -98,17 +109,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$(git rev-parse HEAD)" ]; then
-            echo "main changed during generation; rerun against the new main."
+          if [ "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" != "$(git rev-parse HEAD)" ]; then
+            echo "Source branch changed during generation; rerun against its new head."
             exit 1
           fi
-          if gh pr list --base main --state open --limit 100 --json headRefName \
-            --jq '.[].headRefName' | grep -q '^stage/sdk-'; then
-            echo "An SDK update is already awaiting review."
-            exit 0
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            if gh pr list --base main --state open --limit 100 --json headRefName \
+              --jq '.[].headRefName' | grep -q '^stage/sdk-'; then
+              echo "An SDK update is already awaiting review."
+              exit 0
+            fi
+            branch="stage/sdk-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            git switch -c "$branch"
+          else
+            branch="$GITHUB_REF_NAME"
           fi
-          branch="stage/sdk-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          git switch -c "$branch"
           rm -rf generated
           python - <<'PY'
           import tarfile
@@ -124,11 +139,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- generated nylas-api.yaml
+          if git diff --cached --quiet; then
+            echo "No generated source changes."
+            exit 0
+          fi
           git commit -m "Generate SDK from current Nylas OpenAPI specification"
           git push origin "HEAD:refs/heads/$branch"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
       - name: Open pull request for review
-        if: steps.stage.outputs.branch != ''
+        if: github.ref == 'refs/heads/main' && steps.stage.outputs.branch != ''
         env:
           GH_TOKEN: ${{ github.token }}
           STAGE_BRANCH: ${{ steps.stage.outputs.branch }}

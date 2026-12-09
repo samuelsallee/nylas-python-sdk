@@ -38,7 +38,7 @@ python -m pip install ./generated
 python scripts/release.py smoke
 ```
 
-The script replaces the `generated/` directory with newly generated source. The original OpenAPI specification is preserved unchanged. Redundant generated documentation and CI/test scaffolding are discarded; SDK source and packaging files are retained.
+The script replaces the `generated/` directory with newly generated source. The original OpenAPI specification is preserved unchanged. Redundant generated documentation and CI/test scaffolding are discarded; SDK source and packaging files are retained. Generation uses a temporary copy of the specification with only the global documentation description shortened, and enables the generator's built-in inline schema reuse. The committed upstream specification is unchanged.
 
 ## Releases
 
