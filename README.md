@@ -64,17 +64,17 @@ The generated package is written to `generated/`. The upstream specification is 
 
 ## Automated releases
 
-The [GitHub Actions workflow](.github/workflows/publish.yml) supports three modes:
+The generated Python source, package metadata and exact upstream specification are committed to the repository. PyPI is built from that committed source, not from a fresh generation.
 
-| Trigger | Behavior |
-| --- | --- |
-| Weekly schedule | Generate from the latest specification; publish if new endpoint functions are present. |
-| Manual run | Generate and validate the package without publishing. |
-| Published GitHub release | Generate, validate and publish using the release tag as the version. |
+| Workflow | Trigger | Behavior |
+| --- | --- | --- |
+| [Generate SDK update](.github/workflows/generate.yml) | Weekly or manual | Download the current specification, regenerate, compare endpoint functions against main, validate the candidate and open a staging pull request if new functions exist. |
+| [Build and publish to PyPI](.github/workflows/publish.yml) | Merge generated changes to main | Build the committed SDK and publish its version using Trusted Publishing. |
+| Build and publish to PyPI | Manual | Build only by default; select the publish input explicitly to retry a failed publication. |
 
-The weekly check runs on Mondays at 02:17 UTC. It compares generated endpoint function names with those in the latest published PyPI wheel, without executing the old package. The first release is version `0.1.0`; subsequent scheduled releases increment the patch version.
+The weekly check runs on Mondays at 02:17 UTC. The first candidate is version `0.1.0`; subsequent candidates increment the version committed to main. New functions trigger a staging pull request. Changes to existing functions or models alone do not currently trigger a release. Generation warnings block the candidate.
 
-Changes to existing functions or models alone do not currently trigger a weekly release. Generation warnings stop the build. The specification used for each successful generation is preserved as a workflow artifact.
+A maintainer reviews and merges each generated pull request. No generation job pushes directly to main. A successful publication corresponds to the generated source at the triggering main commit; a failed or pending publication can temporarily leave main ahead of PyPI.
 
 GitHub may disable scheduled workflows after 60 days of inactivity in a public repository.
 
@@ -90,9 +90,9 @@ Configure [PyPI Trusted Publishing](https://pypi.org/manage/account/publishing/)
 | Workflow filename | `publish.yml` |
 | Environment | `pypi` |
 
-No permanent PyPI token is required. Configure the GitHub environment to allow trusted releases from the intended branches and tags.
+No permanent PyPI token is required. Configure the GitHub `pypi` environment to allow only the main branch. In Settings → Actions → General, enable **Allow GitHub Actions to create and approve pull requests**; the generation workflow creates PRs but does not approve or merge them. Protect main against unauthorized pushes.
 
-Run the workflow manually from the [Actions tab](https://github.com/samuelsallee/nylas-python-sdk/actions) to verify generation and packaging before publishing.
+Run **Generate SDK update** manually from the [Actions tab](https://github.com/samuelsallee/nylas-python-sdk/actions) to create the first candidate. Review and merge the resulting pull request to trigger publishing. If uploading fails, rerun the failed publishing job or manually select the publish input after addressing the error.
 
 ## About
 

@@ -1,0 +1,119 @@
+name: Generate SDK update
+
+on:
+  schedule:
+    - cron: '17 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-generation
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.compare.outputs.should_build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: python -m pip install -r requirements-codegen.txt build twine packaging
+      - name: Record baseline and candidate version
+        run: python scripts/release.py prepare
+      - name: Download current official specification
+        run: |
+          curl --fail --show-error --silent --location \
+            https://developer.nylas.com/openapi.yaml --output nylas-api.yaml
+      - name: Generate SDK
+        run: |
+          openapi-python-client generate --path nylas-api.yaml \
+            --config release-config.yaml --output-path generated \
+            --overwrite --fail-on-warning
+      - name: Compare endpoint functions
+        id: compare
+        run: python scripts/release.py compare
+      - name: Archive candidate source before build
+        if: steps.compare.outputs.should_build == 'true'
+        run: tar --exclude='.git' --exclude='__pycache__' -czf candidate.tar.gz generated nylas-api.yaml
+      - name: Build and validate candidate
+        if: steps.compare.outputs.should_build == 'true'
+        run: |
+          python -m build --outdir dist generated
+          python -m twine check --strict dist/*
+          python -m pip install dist/*.whl
+          python -c "from nylas_python_sdk import Client, AuthenticatedClient"
+      - name: Upload validated candidate
+        if: steps.compare.outputs.should_build == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-source
+          path: candidate.tar.gz
+          if-no-files-found: error
+
+  stage:
+    needs: generate
+    if: needs.generate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download validated source
+        uses: actions/download-artifact@v4
+        with:
+          name: sdk-source
+          path: candidate
+      - name: Commit generated SDK to a staging branch
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$(git rev-parse HEAD)" ]; then
+            echo "main changed during generation; rerun against the new main."
+            exit 1
+          fi
+          if gh pr list --base main --state open --limit 100 --json headRefName \
+            --jq '.[].headRefName' | grep -q '^stage/sdk-'; then
+            echo "An SDK update is already awaiting review."
+            exit 0
+          fi
+          branch="stage/sdk-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$branch"
+          rm -rf generated
+          python - <<'PY'
+          import tarfile
+          with tarfile.open("candidate/candidate.tar.gz") as archive:
+              for member in archive.getmembers():
+                  if not (member.name == "nylas-api.yaml" or member.name == "generated"
+                          or member.name.startswith("generated/")):
+                      raise RuntimeError("Unexpected candidate path")
+                  if not (member.isfile() or member.isdir()):
+                      raise RuntimeError("Unexpected candidate file type")
+              archive.extractall(filter="data")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- generated nylas-api.yaml
+          git commit -m "Generate SDK from current Nylas OpenAPI specification"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+      - name: Open pull request for review
+        if: steps.stage.outputs.branch != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGE_BRANCH: ${{ steps.stage.outputs.branch }}
+        run: |
+          gh pr create --base main --head "$STAGE_BRANCH" \
+            --title "Update generated Nylas SDK" \
+            --body "Generated from the official Nylas OpenAPI specification. Candidate build and import checks passed. Review and merge to publish the committed source to PyPI."

@@ -1,11 +1,16 @@
 name: Build and publish to PyPI
 
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - 'generated/**'
   workflow_dispatch:
-  schedule:
-    - cron: '17 2 * * 1'
+    inputs:
+      publish:
+        description: 'Publish the committed main SDK (e.g. retry a failed upload)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,63 +21,38 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    outputs:
-      should_build: ${{ steps.compare.outputs.should_build }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Install generation and build tools
-        run: python -m pip install -r requirements-codegen.txt build twine packaging
-      - name: Download OpenAPI specification if not committed
+          python-version: '3.12'
+      - name: Verify generated source is committed
         run: |
-          if [ "$GITHUB_EVENT_NAME" = schedule ] || [ ! -f nylas-api.yaml ]; then
-            curl --fail --show-error --silent --location \
-              https://developer.nylas.com/openapi.yaml --output nylas-api.yaml
-          fi
-      - name: Configure release version
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: python scripts/release.py prepare
-      - name: Generate SDK
+          git ls-files --error-unmatch generated/pyproject.toml
+          git ls-files --error-unmatch generated/nylas_python_sdk/client.py
+          git ls-files --error-unmatch nylas-api.yaml
+      - name: Build committed SDK
         run: |
-          openapi-python-client generate \
-            --path nylas-api.yaml \
-            --config release-config.yaml \
-            --output-path generated \
-            --overwrite --fail-on-warning
-      - name: Compare generated functions with published release
-        id: compare
-        run: python scripts/release.py compare
-      - name: Build wheel and source distribution
-        if: steps.compare.outputs.should_build == 'true'
-        run: python -m build --outdir dist generated
+          python -m pip install build twine
+          python -m build --outdir dist generated
       - name: Validate distributions
-        if: steps.compare.outputs.should_build == 'true'
         run: |
           python -m twine check --strict dist/*
           python -m pip install dist/*.whl
           python -c "from nylas_python_sdk import Client, AuthenticatedClient"
       - name: Upload distributions
-        if: steps.compare.outputs.should_build == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: python-distributions
           path: dist/
           if-no-files-found: error
-      - name: Preserve exact OpenAPI input
-        uses: actions/upload-artifact@v4
-        with:
-          name: openapi-input
-          path: nylas-api.yaml
-          if-no-files-found: error
 
   publish:
-    if: needs.build.outputs.should_build == 'true' && (github.event_name == 'release' || (github.event_name == 'schedule' && github.ref == 'refs/heads/main'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -85,5 +65,4 @@ jobs:
         with:
           name: python-distributions
           path: dist/
-      - name: Publish distributions to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@release/v1
