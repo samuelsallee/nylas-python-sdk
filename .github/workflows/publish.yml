@@ -5,6 +5,12 @@ on:
     branches: [main]
     paths:
       - 'generated/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'generated/**'
+      - 'scripts/release.py'
+      - '.github/workflows/publish.yml'
   workflow_dispatch:
     inputs:
       publish:
@@ -16,12 +22,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: pypi-publishing
+  group: ${{ github.event_name == 'pull_request' && format('pypi-validation-{0}', github.event.pull_request.number) || 'pypi-publishing' }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

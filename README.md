@@ -23,7 +23,7 @@ pip install nylas-python-sdk
 
 The generated package provides `ApiClient` and `Configuration`, API classes under `nylas_python_sdk.api`, and Pydantic models under `nylas_python_sdk.models`.
 
-See the generated documentation under `generated/` after the first SDK update is merged. Authentication and live calls have not yet been tested.
+Browse the generated Python API classes and model definitions under `generated/nylas_python_sdk/`, or consult the [Nylas API reference](https://developer.nylas.com/docs/reference/api/). Authentication and live calls have not yet been tested.
 
 ## Generate locally
 
@@ -38,7 +38,7 @@ python -m pip install ./generated
 python scripts/release.py smoke
 ```
 
-The script replaces the `generated/` directory with newly generated source. The original OpenAPI specification is preserved unchanged.
+The script replaces the `generated/` directory with newly generated source. The original OpenAPI specification is preserved unchanged. Redundant generated documentation and CI/test scaffolding are discarded; SDK source and packaging files are retained. Generation uses a temporary copy of the specification with only the global documentation description shortened, and enables the generator's built-in inline schema reuse. The committed upstream specification is unchanged.
 
 ## Releases
 
