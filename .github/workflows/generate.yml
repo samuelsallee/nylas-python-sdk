@@ -1,6 +1,13 @@
 name: Generate SDK update
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/generate.yml'
+      - 'openapi-config.yaml'
+      - 'requirements-codegen.txt'
+      - 'scripts/release.py'
   schedule:
     - cron: '17 2 * * 1'
   workflow_dispatch:
