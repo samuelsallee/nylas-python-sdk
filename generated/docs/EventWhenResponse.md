@@ -1,0 +1,37 @@
+# EventWhenResponse
+
+An object that represents the time and duration of an event. Nylas might format `when` as one of three sub-objects: `timespan`, `date`, or `datespan`. These sub-objects allow Nylas to capture and represent specific points in time.  `timespan` objects include optional timezone support.  This field may be `null` when event timing data is unavailable (for example, when using field selection that excludes the underlying time fields).
+
+## Properties
+
+Name | Type | Description | Notes
+------------ | ------------- | ------------- | -------------
+**start_time** | **int** | The event&#39;s start time, in seconds using the Unix timestamp format. | [optional] 
+**end_time** | **int** | The event&#39;s end time, in seconds using the Unix timestamp format. | [optional] 
+**start_timezone** | **str** | The timezone of the event&#39;s &#x60;start_time&#x60; as an [IANA-formatted](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) string.  If you define &#x60;start_timezone&#x60; in your request, you must also define &#x60;end_timezone&#x60;. | [optional] 
+**end_timezone** | **str** | The timezone of the event&#39;s &#x60;end_time&#x60; as an [IANA-formatted](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) string.  If you define &#x60;end_timezone&#x60; in your request, you must also define &#x60;start_timezone&#x60;. | [optional] 
+**object** | **str** | The type of the &#x60;when&#x60; object. | [optional] 
+**var_date** | **str** | The date of the event, in [ISO 8601 format](https://en.wikipedia.org/wiki/ISO_8601#Calendar_dates). | [optional] 
+**start_date** | **str** | The event&#39;s start date, in [ISO 8601 format](https://en.wikipedia.org/wiki/ISO_8601#Calendar_dates). | [optional] 
+**end_date** | **str** | The event&#39;s end date (inclusive), in [ISO 8601 format](https://en.wikipedia.org/wiki/ISO_8601#Calendar_dates). | [optional] 
+
+## Example
+
+```python
+from nylas_python_sdk.models.event_when_response import EventWhenResponse
+
+# TODO update the JSON string below
+json = "{}"
+# create an instance of EventWhenResponse from a JSON string
+event_when_response_instance = EventWhenResponse.from_json(json)
+# print the JSON string representation of the object
+print(EventWhenResponse.to_json())
+
+# convert the object into a dict
+event_when_response_dict = event_when_response_instance.to_dict()
+# create an instance of EventWhenResponse from a dict
+event_when_response_from_dict = EventWhenResponse.from_dict(event_when_response_dict)
+```
+[[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
+
+
