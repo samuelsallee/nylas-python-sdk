@@ -1,22 +1,19 @@
 # Nylas Python SDK
 
-An unofficial, automatically generated Python client for the [Nylas v3 REST API](https://developer.nylas.com/docs/reference/api/).
+An unofficial Python client generated directly from the [Nylas v3 OpenAPI specification](https://developer.nylas.com/openapi.yaml) using [OpenAPI Generator](https://github.com/OpenAPITools/openapi-generator). No dependency on the official Nylas Python package.
 
-The SDK is generated directly from Nylas's OpenAPI specification using [openapi-python-client](https://github.com/openapi-generators/openapi-python-client). It does not depend on the official Nylas Python package.
-
-> **Project status:** Initial generation and publication have not yet been verified. The first successful PyPI release is pending.
+The initial generator evaluation covered all 245 documented HTTP operations and successfully imported 733 Pydantic model classes. Live API calls and the first PyPI release have not yet been verified.
 
 ## Features
 
-- Typed request and response models, including nested models where defined by the specification.
-- Synchronous and asynchronous endpoint functions.
-- Shared authenticated HTTP client.
-- Endpoint modules grouped by OpenAPI tags.
-- Automated SDK generation and weekly release checks.
+- Typed request and response models using Pydantic.
+- Generated API classes grouped by OpenAPI tags.
+- HTTPX client with synchronous and asynchronous support.
+- Automated weekly generation and PyPI publishing after review.
 
 ## Installation
 
-After the first successful release, install from PyPI:
+After the first successful PyPI release:
 
 ```bash
 pip install nylas-python-sdk
@@ -24,65 +21,39 @@ pip install nylas-python-sdk
 
 ## Usage
 
-Initialize an authenticated client using your Nylas API key:
+The generated package provides `ApiClient` and `Configuration`, API classes under `nylas_python_sdk.api`, and Pydantic models under `nylas_python_sdk.models`.
 
-```python
-import os
-
-from nylas_python_sdk import AuthenticatedClient
-
-client = AuthenticatedClient(
-    base_url="https://api.us.nylas.com",
-    token=os.environ["NYLAS_API_KEY"],
-)
-```
-
-For EU applications, use `https://api.eu.nylas.com` instead.
-
-The generated package exposes endpoint modules under `nylas_python_sdk.api` and model classes under `nylas_python_sdk.models`. Exact endpoint and model names depend on the upstream specification. Endpoint coverage and model types remain to be validated against the first generated build.
+See the generated documentation under `generated/` after the first SDK update is merged. Authentication and live calls have not yet been tested.
 
 ## Generate locally
 
-Use Python 3.12 (the version used by CI). From the repository root:
+Use Python 3.12 and Java 17. From the repository root:
 
 ```bash
 python -m pip install -r requirements-codegen.txt
-
-curl --fail --location https://developer.nylas.com/openapi.yaml \
-  --output nylas-api.yaml
-
-python scripts/normalize_spec.py nylas-api.yaml normalized-api.yaml
-
-openapi-python-client generate \
-  --path normalized-api.yaml \
-  --config openapi-config.yaml \
-  --output-path generated \
-  --overwrite --fail-on-warning
-
+curl --fail --location https://developer.nylas.com/openapi.yaml --output nylas-api.yaml
+bash scripts/generate_sdk.sh 0.1.0
+python scripts/release.py verify
 python -m pip install ./generated
+python scripts/release.py smoke
 ```
 
-The generated package is written to `generated/`. The upstream specification is available as [YAML](https://developer.nylas.com/openapi.yaml) or [JSON](https://developer.nylas.com/openapi.json).
+The script replaces the `generated/` directory with newly generated source. The original OpenAPI specification is preserved unchanged.
 
-## Automated releases
+## Releases
 
-The generated Python source, package metadata and exact upstream specification are committed to the repository. PyPI is built from that committed source, not from a fresh generation.
+| Workflow | Behavior |
+| --- | --- |
+| [Generate SDK update](.github/workflows/generate.yml) | Runs weekly (Monday 02:17 UTC), manually, or when generation files change. Generates and validates a candidate, then opens a staging PR if new HTTP operations exist. |
+| [Build and publish to PyPI](.github/workflows/publish.yml) | Builds the exact generated code committed to main and publishes via Trusted Publishing. Manual runs are build-only unless publishing is explicitly selected. |
 
-| Workflow | Trigger | Behavior |
-| --- | --- | --- |
-| [Generate SDK update](.github/workflows/generate.yml) | Weekly or manual | Download the current specification, regenerate, compare endpoint functions against main, validate the candidate and open a staging pull request if new functions exist. |
-| [Build and publish to PyPI](.github/workflows/publish.yml) | Merge generated changes to main | Build the committed SDK and publish its version using Trusted Publishing. |
-| Build and publish to PyPI | Manual | Build only by default; select the publish input explicitly to retry a failed publication. |
+The first version is 0.1.0; subsequent generated updates increment the patch version. Changes only to existing operations or models do not trigger automatic updates. A maintainer reviews and merges generated PRs. Failed uploads can temporarily leave main ahead of PyPI.
 
-The weekly check runs on Mondays at 02:17 UTC. The first candidate is version `0.1.0`; subsequent candidates increment the version committed to main. New functions trigger a staging pull request. Changes to existing functions or models alone do not currently trigger a release. Before generation, a deterministic normalization step assigns distinct model titles to avoid collisions between upstream schemas. Original schema constraints and references are retained. Generation warnings block the candidate; diagnostic artifacts preserve the original and normalized inputs.
-
-A maintainer reviews and merges each generated pull request. No generation job pushes directly to main. A successful publication corresponds to the generated source at the triggering main commit; a failed or pending publication can temporarily leave main ahead of PyPI.
-
-GitHub may disable scheduled workflows after 60 days of inactivity in a public repository.
+Generation checks HTTP operation coverage, Python syntax, package building, installation and model imports. Generator warnings and diagnostics are retained; these checks do not establish full schema fidelity or live API correctness.
 
 ## Maintainer setup
 
-Configure [PyPI Trusted Publishing](https://pypi.org/manage/account/publishing/) before the first release:
+Configure [PyPI Trusted Publishing](https://pypi.org/manage/account/publishing/) with:
 
 | Field | Value |
 | --- | --- |
@@ -92,9 +63,9 @@ Configure [PyPI Trusted Publishing](https://pypi.org/manage/account/publishing/)
 | Workflow filename | `publish.yml` |
 | Environment | `pypi` |
 
-No permanent PyPI token is required. Configure the GitHub `pypi` environment to allow only the main branch. In Settings → Actions → General, enable **Allow GitHub Actions to create and approve pull requests**; the generation workflow creates PRs but does not approve or merge them. Protect main against unauthorized pushes.
+Allow only main to deploy to the pypi environment. Enable GitHub Actions to create pull requests in repository settings. The workflow does not approve or merge them. Run the generation workflow manually to create the first candidate.
 
-Run **Generate SDK update** manually from the [Actions tab](https://github.com/samuelsallee/nylas-python-sdk/actions) to create the first candidate. Review and merge the resulting pull request to trigger publishing. If uploading fails, rerun the failed publishing job or manually select the publish input after addressing the error.
+GitHub may disable weekly workflows after 60 days of repository inactivity.
 
 ## About
 

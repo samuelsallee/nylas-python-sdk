@@ -33,17 +33,20 @@ jobs:
       - name: Verify generated source is committed
         run: |
           git ls-files --error-unmatch generated/pyproject.toml
-          git ls-files --error-unmatch generated/nylas_python_sdk/client.py
+          git ls-files --error-unmatch generated/nylas_python_sdk/api_client.py
           git ls-files --error-unmatch nylas-api.yaml
+          git ls-files --error-unmatch generated/SDK_VERSION
       - name: Build committed SDK
         run: |
-          python -m pip install build twine
+          python -m pip install build twine PyYAML==6.0.2
+          python scripts/release.py verify
+          python -m compileall -q generated/nylas_python_sdk
           python -m build --outdir dist generated
       - name: Validate distributions
         run: |
           python -m twine check --strict dist/*
           python -m pip install dist/*.whl
-          python -c "from nylas_python_sdk import Client, AuthenticatedClient"
+          python scripts/release.py smoke
       - name: Upload distributions
         uses: actions/upload-artifact@v4
         with:

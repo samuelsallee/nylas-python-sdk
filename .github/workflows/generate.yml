@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/generate.yml'
-      - 'openapi-config.yaml'
       - 'requirements-codegen.txt'
       - 'scripts/**'
   schedule:
@@ -32,6 +31,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Install tools
         run: python -m pip install -r requirements-codegen.txt build twine packaging
       - name: Record baseline and candidate version
@@ -40,16 +43,10 @@ jobs:
         run: |
           curl --fail --show-error --silent --location \
             https://developer.nylas.com/openapi.yaml --output nylas-api.yaml
-      - name: Test and normalize specification model names
-        run: |
-          python -m unittest discover -s scripts -p 'test_*.py'
-          python scripts/normalize_spec.py nylas-api.yaml normalized-api.yaml
-      - name: Generate SDK
+      - name: Generate Pydantic SDK
         run: |
           set -o pipefail
-          openapi-python-client generate --path normalized-api.yaml \
-            --config release-config.yaml --output-path generated \
-            --overwrite --fail-on-warning 2>&1 | tee generation.log
+          bash scripts/generate_sdk.sh "$(cat candidate-version.txt)" 2>&1 | tee generation.log
       - name: Preserve generation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -57,7 +54,6 @@ jobs:
           name: generation-diagnostics
           path: |
             nylas-api.yaml
-            normalized-api.yaml
             generation.log
           if-no-files-found: ignore
       - name: Compare endpoint functions
@@ -69,10 +65,11 @@ jobs:
       - name: Build and validate candidate
         if: steps.compare.outputs.should_build == 'true'
         run: |
+          python -m compileall -q generated/nylas_python_sdk
           python -m build --outdir dist generated
           python -m twine check --strict dist/*
           python -m pip install dist/*.whl
-          python -c "from nylas_python_sdk import Client, AuthenticatedClient"
+          python scripts/release.py smoke
       - name: Upload validated candidate
         if: steps.compare.outputs.should_build == 'true'
         uses: actions/upload-artifact@v4
