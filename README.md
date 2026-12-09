@@ -31,3 +31,9 @@ Set up [PyPI Trusted Publishing](https://pypi.org/manage/account/publishing/) on
 - Environment: `pypi`
 
 No API token is required. Configure the GitHub `pypi` environment with appropriate release protection rules. Run the workflow manually to test the build before creating a release. Commit `nylas-api.yaml` to freeze the generation input; otherwise the workflow downloads the current official specification and saves a copy as a build artifact.
+
+## Weekly updates
+
+Every Monday at 02:17 UTC the same workflow downloads the current upstream specification, generates the SDK and compares the generated public endpoint function names against the latest PyPI wheel (without installing or executing the old wheel). It publishes only when at least one function has been added. If the package has not been published, it attempts the initial release at 0.1.0; otherwise it increments the latest stable patch version. Changes limited to schemas, documentation or existing functions do not trigger publication. Renamed functions count as additions; removed functions are logged. Generation warnings fail the run. Manual runs remain build-only, and GitHub releases remain an explicit publishing path.
+
+The scheduled job uses read-only repository permissions and the existing PyPI trusted publisher. GitHub may disable scheduled workflows in public repositories after 60 days without repository activity.
