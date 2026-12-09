@@ -51,8 +51,10 @@ python -m pip install -r requirements-codegen.txt
 curl --fail --location https://developer.nylas.com/openapi.yaml \
   --output nylas-api.yaml
 
+python scripts/normalize_spec.py nylas-api.yaml normalized-api.yaml
+
 openapi-python-client generate \
-  --path nylas-api.yaml \
+  --path normalized-api.yaml \
   --config openapi-config.yaml \
   --output-path generated \
   --overwrite --fail-on-warning
@@ -72,7 +74,7 @@ The generated Python source, package metadata and exact upstream specification a
 | [Build and publish to PyPI](.github/workflows/publish.yml) | Merge generated changes to main | Build the committed SDK and publish its version using Trusted Publishing. |
 | Build and publish to PyPI | Manual | Build only by default; select the publish input explicitly to retry a failed publication. |
 
-The weekly check runs on Mondays at 02:17 UTC. The first candidate is version `0.1.0`; subsequent candidates increment the version committed to main. New functions trigger a staging pull request. Changes to existing functions or models alone do not currently trigger a release. Generation warnings block the candidate.
+The weekly check runs on Mondays at 02:17 UTC. The first candidate is version `0.1.0`; subsequent candidates increment the version committed to main. New functions trigger a staging pull request. Changes to existing functions or models alone do not currently trigger a release. Before generation, a deterministic normalization step assigns distinct model titles to avoid collisions between upstream schemas. Original schema constraints and references are retained. Generation warnings block the candidate; diagnostic artifacts preserve the original and normalized inputs.
 
 A maintainer reviews and merges each generated pull request. No generation job pushes directly to main. A successful publication corresponds to the generated source at the triggering main commit; a failed or pending publication can temporarily leave main ahead of PyPI.
 

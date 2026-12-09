@@ -7,7 +7,7 @@ on:
       - '.github/workflows/generate.yml'
       - 'openapi-config.yaml'
       - 'requirements-codegen.txt'
-      - 'scripts/release.py'
+      - 'scripts/**'
   schedule:
     - cron: '17 2 * * 1'
   workflow_dispatch:
@@ -40,11 +40,26 @@ jobs:
         run: |
           curl --fail --show-error --silent --location \
             https://developer.nylas.com/openapi.yaml --output nylas-api.yaml
+      - name: Test and normalize specification model names
+        run: |
+          python -m unittest discover -s scripts -p 'test_*.py'
+          python scripts/normalize_spec.py nylas-api.yaml normalized-api.yaml
       - name: Generate SDK
         run: |
-          openapi-python-client generate --path nylas-api.yaml \
+          set -o pipefail
+          openapi-python-client generate --path normalized-api.yaml \
             --config release-config.yaml --output-path generated \
-            --overwrite --fail-on-warning
+            --overwrite --fail-on-warning 2>&1 | tee generation.log
+      - name: Preserve generation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generation-diagnostics
+          path: |
+            nylas-api.yaml
+            normalized-api.yaml
+            generation.log
+          if-no-files-found: ignore
       - name: Compare endpoint functions
         id: compare
         run: python scripts/release.py compare
